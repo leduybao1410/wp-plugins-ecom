@@ -539,23 +539,13 @@ final class Epic_Admin_Dashboard {
 			return self::error( 'wholesale_unavailable', 'The wholesale price list is unavailable.', 503 );
 		}
 
-		$search = sanitize_text_field( (string) $request->get_param( 'product_search' ) );
-		if ( 'GET' === $request->get_method() && strlen( $search ) >= 2 ) {
-			$query = new WP_Query( array(
-				'post_type'      => 'product',
-				'post_status'    => 'publish',
-				's'              => $search,
-				'posts_per_page' => 20,
-				'no_found_rows'  => true,
-			) );
-			$products = array();
-			foreach ( $query->posts as $post ) {
-				$product = Epic_Wholesale_Price_List::eligible_product( $post->ID );
-				if ( $product ) {
-					$products[] = array( 'id' => $product->get_id(), 'name' => $product->get_name(), 'sku' => $product->get_sku() );
-				}
+		if ( 'GET' === $request->get_method() ) {
+			if ( null !== $request->get_param( 'product_search' ) ) {
+				return self::wholesale_product_search( sanitize_text_field( (string) $request->get_param( 'product_search' ) ) );
 			}
-			return rest_ensure_response( array( 'products' => $products ) );
+			if ( null === $request->get_param( 'email' ) ) {
+				return self::wholesale_customer_page( $request );
+			}
 		}
 
 		$email = Epic_Wholesale_Price_List::normalize_email( $request->get_param( 'email' ) );
@@ -591,6 +581,73 @@ final class Epic_Admin_Dashboard {
 			'email'    => $email,
 			'items'    => $items,
 			'revision' => Epic_Wholesale_Price_List::revision( $prices ),
+		) );
+	}
+
+	private static function wholesale_product_search( $search ) {
+		global $wpdb;
+		if ( strlen( $search ) < 2 ) {
+			return rest_ensure_response( array( 'products' => array() ) );
+		}
+
+		$match = '%' . $wpdb->esc_like( $search ) . '%';
+		$ids = $wpdb->get_col( $wpdb->prepare(
+			"SELECT p.ID FROM {$wpdb->posts} p
+			WHERE p.post_type = 'product' AND p.post_status = 'publish'
+			AND (p.post_title LIKE %s OR EXISTS (
+				SELECT 1 FROM {$wpdb->postmeta} m
+				WHERE m.post_id = p.ID AND m.meta_key = '_sku' AND m.meta_value LIKE %s
+			))
+			ORDER BY p.post_title, p.ID LIMIT 30",
+			$match, $match
+		) );
+		$products = array();
+		foreach ( $ids as $id ) {
+			$product = Epic_Wholesale_Price_List::eligible_product( (int) $id );
+			if ( $product ) {
+				$products[] = array( 'id' => $product->get_id(), 'name' => $product->get_name(), 'sku' => $product->get_sku() );
+			}
+		}
+		return rest_ensure_response( array( 'products' => $products ) );
+	}
+
+	private static function wholesale_customer_page( $request ) {
+		global $wpdb;
+		$page = max( 1, (int) $request->get_param( 'page' ) );
+		$per_page = min( 100, max( 1, (int) ( $request->get_param( 'per_page' ) ?? 20 ) ) );
+		$search = remove_accents( sanitize_text_field( (string) $request->get_param( 'search' ) ) );
+		$prefix = $wpdb->esc_like( 'epic_woo_wholesale_prices_' ) . '%';
+		$options = $wpdb->get_results( $wpdb->prepare(
+			"SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s",
+			$prefix
+		) );
+		$customers = array();
+		foreach ( $options as $option ) {
+			$record = maybe_unserialize( $option->option_value );
+			if ( ! is_array( $record ) || empty( $record['prices'] ) || ! is_array( $record['prices'] ) ) {
+				continue;
+			}
+			$email = Epic_Wholesale_Price_List::normalize_email( $record['email'] ?? '' );
+			if ( '' === $email || $option->option_name !== Epic_Wholesale_Price_List::option_name( $email ) ) {
+				continue;
+			}
+			$user = get_user_by( 'email', $email );
+			$name = $user && trim( $user->display_name ) !== '' ? $user->display_name : $email;
+			if ( '' !== $search && false === stripos( $email . ' ' . remove_accents( $name ), $search ) ) {
+				continue;
+			}
+			$customers[] = array( 'email' => $email, 'name' => $name, 'item_count' => count( $record['prices'] ) );
+		}
+		usort( $customers, static function ( $a, $b ) {
+			return strnatcasecmp( $a['name'], $b['name'] ) ?: strcmp( $a['email'], $b['email'] );
+		} );
+		$total = count( $customers );
+		$page = min( $page, max( 1, (int) ceil( $total / $per_page ) ) );
+		return rest_ensure_response( array(
+			'items'    => array_slice( $customers, ( $page - 1 ) * $per_page, $per_page ),
+			'total'    => $total,
+			'page'     => $page,
+			'per_page' => $per_page,
 		) );
 	}
 

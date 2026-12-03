@@ -15,6 +15,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { checkWholesale } from "./wholesale.browser.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -130,7 +131,14 @@ if (!deepHeading) problems.push("deep link /ops/orders rendered no heading");
 const active = await page.locator('.sidebar a[aria-current="page"]').first().getAttribute("href").catch(() => null);
 if (active !== "/ops/orders") problems.push(`deep link highlight wrong: ${active}`);
 
-await browser.close();
+try {
+  await checkWholesale(await browser.newPage(), origin);
+  console.log("Wholesale pricing passed on desktop and narrow screens");
+} catch (error) {
+  problems.push(error.stack ?? String(error));
+} finally {
+  await browser.close();
+}
 server.close();
 
 if (problems.length) {

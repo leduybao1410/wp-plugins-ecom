@@ -567,3 +567,52 @@ select.search-input { padding-right: 38px; }
 .translation-select-option[data-state="checked"] { font-weight: 650; }
 .translation-select-option[data-disabled] { opacity: .5; pointer-events: none; }
 .translation-select-check { position: absolute; right: 10px; display: inline-flex; color: var(--accent); }
+
+.wholesale-workspace { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); align-items: start; gap: 16px; }
+.wholesale-customers, .wholesale-placeholder { padding: 16px; }
+.wholesale-workspace h2, .wholesale-modal h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.wholesale-workspace small, .wholesale-modal small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.wholesale-workspace .search-input, .wholesale-modal .search-input { width: 100%; }
+.wholesale-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.wholesale-actions button { flex-shrink: 0; }
+.wholesale-customers > .search-input { margin-top: 14px; }
+.wholesale-customers-list, .wholesale-results, .wholesale-conflict ul { margin: 10px 0; padding: 0; list-style: none; }
+.wholesale-customers-list button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 54px; padding: 8px; text-align: left; border: 1px solid transparent; border-bottom-color: var(--line); background: none; color: var(--ink); cursor: pointer; }
+.wholesale-customers-list button > span { min-width: 0; overflow-wrap: anywhere; }
+.wholesale-customers-list button > small { flex-shrink: 0; }
+.wholesale-customers-list button:is(:hover, [aria-current="true"]) { background: var(--accent-soft); border-color: var(--line); border-radius: var(--radius-sm); }
+.wholesale-editor { min-width: 0; }
+.wholesale-editor-heading, .wholesale-empty, .wholesale-conflict { padding: 14px 16px; }
+.wholesale-back { display: none; }
+.wholesale-price-labels, .wholesale-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(126px, 11rem) 48px; align-items: start; gap: 10px; padding: 10px 16px; }
+.wholesale-price-labels { background: var(--surface-muted); color: var(--muted); font-size: 12px; }
+.wholesale-price-labels span:last-child { text-align: right; }
+.wholesale-row { align-items: center; border-bottom: 1px solid var(--line); }
+.wholesale-row label { overflow-wrap: anywhere; }
+.wholesale-price { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.wholesale-price input { min-width: 0; text-align: right; }
+.wholesale-price span { flex-shrink: 0; color: var(--muted); }
+.wholesale-price [aria-invalid="true"] { border-color: var(--danger); }
+.wholesale-row .wholesale-error { color: var(--danger); text-align: right; }
+.wholesale-row .wholesale-warning { color: var(--warning); }
+.wholesale-save { position: sticky; bottom: 0; z-index: 3; padding: 12px 16px; border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--surface); }
+.wholesale-conflict { background: var(--warning-bg); }
+.wholesale-conflict li { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 6px 0; border-top: 1px solid var(--line); }
+.wholesale-modal { position: fixed; z-index: 1000; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(540px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 16px; overflow: auto; }
+.wholesale-modal .wholesale-actions { margin-bottom: 12px; }
+.wholesale-email-form { display: grid; gap: 10px; justify-items: start; }
+.wholesale-results { max-height: min(45dvh, 360px); overflow: auto; }
+.wholesale-results label { display: flex; align-items: center; gap: 10px; padding: 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.wholesale-results label > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wholesale-results input { accent-color: var(--accent); width: 18px; height: 18px; }
+@media (max-width: 900px) {
+  .wholesale-workspace { grid-template-columns: minmax(0, 1fr); }
+  .wholesale-workspace[data-open="true"] .wholesale-customers, .wholesale-placeholder { display: none; }
+  .wholesale-back { display: inline-flex; margin-bottom: 12px; }
+}
+@media (max-width: 460px) {
+  .wholesale-price-labels, .wholesale-row { grid-template-columns: minmax(0, 1fr) minmax(104px, 40%) 40px; gap: 6px; padding-inline: 8px; }
+  .wholesale-row button { padding-inline: 6px; }
+  .wholesale-price input { padding-inline: 5px; }
+  .wholesale-price { gap: 4px; }
+}

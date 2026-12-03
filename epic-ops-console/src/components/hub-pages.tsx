@@ -15,7 +15,7 @@ import { CouponManager } from "@/components/coupon-manager";
 const options: Record<string, { id: string; label: string; resource?: string }[]> = {
   finance: [{ id: "costs", label: "Giá vốn", resource: "costs" }, { id: "distributors", label: "Nhà phân phối", resource: "distributors" }, { id: "ledger", label: "Sổ hoa hồng", resource: "ledger" }],
   marketing: [{ id: "newsletter", label: "Người đăng ký", resource: "newsletter" }, { id: "campaigns", label: "Chiến dịch" }, { id: "mail-campaigns", label: "Chiến dịch email" }, { id: "coupons", label: "Mã giảm giá", resource: "coupons" }, { id: "redemptions", label: "Lịch sử đổi mã" }],
-  wholesale: [{ id: "wholesale-orders", label: "Đơn bán sỉ", resource: "wholesale-orders" }, { id: "wholesale-settings", label: "Khách sỉ và mức giá" }],
+  wholesale: [{ id: "wholesale-orders", label: "Đơn bán sỉ", resource: "wholesale-orders" }, { id: "wholesale-settings", label: "Bảng giá khách sỉ" }],
 };
 
 export function RecordsHub({ module, title }: { module: "finance" | "marketing" | "wholesale"; title: string }) {
@@ -27,7 +27,7 @@ export function RecordsHub({ module, title }: { module: "finance" | "marketing" 
   return <>
     <div className="page-heading"><div><div className="eyebrow">EPIC / Quản trị</div><h1>{title}</h1><p>{module === "finance" ? "Giá vốn, nhà phân phối và sổ lợi nhuận hiện có." : module === "wholesale" ? "Đơn hàng riêng, khách được cấp quyền và mức giá bán sỉ." : "Người đăng ký, chiến dịch bản tin và mã giảm giá."}</p></div></div>
     <div role="tablist" aria-label={title} style={{ display: "flex", gap: 6, marginBottom: 14, overflowX: "auto" }}>
-      {options[module].map((item) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className={tab === item.id ? "action-button" : "quiet-button"} onClick={() => { const url = new URL(window.location.href); url.searchParams.set("view", item.id); for (const key of ["page", "per_page", "source", "search", "status", "record"]) url.searchParams.delete(key); router.push(`${url.pathname}${url.search}`); }}>{item.label}</button>)}
+      {options[module].map((item) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className={tab === item.id ? "action-button" : "quiet-button"} onClick={() => { if (item.id === tab || !window.dispatchEvent(new Event("epic-wholesale-leave", { cancelable: true }))) return; const url = new URL(window.location.href); url.searchParams.set("view", item.id); for (const key of ["page", "per_page", "source", "search", "status", "record"]) url.searchParams.delete(key); router.push(`${url.pathname}${url.search}`); }}>{item.label}</button>)}
     </div>
     {current.id === "campaigns" ? <NewsletterCampaigns /> : current.id === "mail-campaigns" ? <MailCampaigns /> : current.id === "redemptions" ? <CouponRedemptions /> : current.id === "coupons" ? <CouponManager /> : current.id === "wholesale-settings" ? <WholesaleSettingsPage /> : current.id === "ledger" ? <FinanceLedger /> : <RecordsPage key={current.resource} module={current.resource === "wholesale-orders" ? "wholesale-orders" : module} title={current.label} resource={current.resource ?? current.id} />}
   </>;
