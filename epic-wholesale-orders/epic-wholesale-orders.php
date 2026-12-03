@@ -3,7 +3,7 @@
  * Plugin Name:       EPIC Wholesale Orders
  * Plugin URI:        https://epicroastery.example/
  * Description:       Wholesale ordering for whitelisted customers. Admin sets a wholesale price per product and picks which users can buy wholesale; a whitelisted user gets a dedicated ordering page on the Next.js storefront (served over shared-secret REST routes). Submissions are recorded as a custom post type — deliberately NOT a WooCommerce order, so stock is never reduced and there is no payment or shipping. Seller and customer each get a notification email; the seller tracks fulfillment (pending/done/cancelled) and payment (WAITING_FOR_PAYMENT/PAID/PENDING/CANCELED) in wp-admin.
- * Version:           1.0.0
+ * Version:           1.1.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * WC requires at least: 7.0
@@ -59,6 +59,7 @@ function epic_wholesale_orders_is_woocommerce_active() {
 }
 
 require_once EPIC_WHOLESALE_ORDERS_DIR . 'includes/class-store.php';
+require_once EPIC_WHOLESALE_ORDERS_DIR . 'includes/class-price-list.php';
 require_once EPIC_WHOLESALE_ORDERS_DIR . 'includes/class-product-pricing.php';
 require_once EPIC_WHOLESALE_ORDERS_DIR . 'includes/class-settings.php';
 
@@ -71,21 +72,12 @@ add_action( 'init', array( 'Epic_Wholesale_Orders_Store', 'register_post_type' )
 		function () {
 			load_plugin_textdomain( 'epic-wholesale-orders', false, dirname( plugin_basename( EPIC_WHOLESALE_ORDERS_PLUGIN_FILE ) ) . '/languages' );
 
-			// First-load migration: create the default price level (existing
-			// products keep their base wholesale prices, existing customers
-			// fall back to the default level).
-			Epic_Wholesale_Orders_Store::ensure_levels();
-
 			if ( ! epic_wholesale_orders_is_woocommerce_active() ) {
 			if ( is_admin() ) {
 				add_action( 'admin_notices', 'epic_wholesale_orders_woocommerce_missing_notice' );
 			}
 			return;
 		}
-
-		// Product wholesale pricing fields (metabox on simple products +
-		// per-variation fields) hook into WooCommerce product screens.
-		Epic_Wholesale_Product_Pricing::init();
 
 		// The order-detail metabox on the CPT's edit screen — only meaningful
 		// in wp-admin, so it's wired from inside this admin-only gate.
@@ -99,7 +91,6 @@ add_action( 'init', array( 'Epic_Wholesale_Orders_Store', 'register_post_type' )
 
 add_action( 'admin_menu', array( 'Epic_Wholesale_Orders_Settings', 'add_menu' ) );
 add_action( 'admin_init', array( 'Epic_Wholesale_Orders_Settings', 'register_setting' ) );
-add_action( 'admin_enqueue_scripts', array( 'Epic_Wholesale_Orders_Settings', 'enqueue_admin_assets' ) );
 
 /**
  * The REST route must be registered unconditionally on `rest_api_init`

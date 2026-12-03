@@ -99,12 +99,12 @@ class Epic_Wholesale_Order_Meta_Box {
 				<?php else : ?>
 					<?php foreach ( $order['items'] as $item ) :
 						$item_price = ( isset( $item['unit_price'] ) && '' !== $item['unit_price'] && (float) $item['unit_price'] > 0 ) ? (float) $item['unit_price'] : null;
-						$item_total = null !== $item_price ? $item_price * (int) $item['quantity'] : null;
+						$item_total = null !== $order['vat'] ? $item['line_total'] : ( null !== $item_price ? $item_price * (int) $item['quantity'] : null );
 						?>
 						<tr>
 							<td><?php echo esc_html( $item['name'] ); ?></td>
 							<td><?php echo esc_html( $item['sku'] ); ?></td>
-							<td><?php echo esc_html( $item['quantity'] ); ?></td>
+							<td><?php echo esc_html( $item['quantity'] . ( empty( $item['weight_grams'] ) ? '' : ' kg' ) ); ?></td>
 							<td>
 								<?php if ( $can_price ) : ?>
 									<input
@@ -117,7 +117,7 @@ class Epic_Wholesale_Order_Meta_Box {
 										style="width:120px;"
 									/>
 								<?php elseif ( null !== $item_price ) : ?>
-									<?php echo wp_kses_post( wc_price( $item_price ) ); ?>
+									<?php echo wp_kses_post( wc_price( $item_price ) ); ?><?php echo empty( $item['weight_grams'] ) ? '' : ' / kg'; ?>
 								<?php else : ?>
 									<span style="color:#999;"><?php esc_html_e( 'Not set', 'epic-wholesale-orders' ); ?></span>
 								<?php endif; ?>
@@ -172,15 +172,18 @@ class Epic_Wholesale_Order_Meta_Box {
 				<th scope="row"><label for="epic_wo_order_status"><?php esc_html_e( 'Order status', 'epic-wholesale-orders' ); ?></label></th>
 				<td>
 					<select id="epic_wo_order_status" name="epic_wo_order_status">
-						<?php foreach ( Epic_Wholesale_Orders_Store::order_statuses() as $key => $label ) : ?>
+						<?php foreach ( Epic_Wholesale_Orders_Store::allowed_order_statuses( $order['order_status'], null !== $order['vat'] ) as $key => $label ) : ?>
 							<option value="<?php echo esc_attr( $key ); ?>" <?php selected( $order['order_status'], $key ); ?>><?php echo esc_html( $label ); ?></option>
 						<?php endforeach; ?>
 					</select>
+					<?php if ( null === $order['vat'] ) : ?>
 					<p class="description">
 						<?php esc_html_e( 'Marking Approved sets payment to "Waiting for payment" (unless already Paid). Unapproving requires a reason and sets payment to "Canceled". Done is the final state and does not change payment. VIP orders must be fully priced before they can be Approved.', 'epic-wholesale-orders' ); ?>
 					</p>
+					<?php endif; ?>
 				</td>
 			</tr>
+			<?php if ( null === $order['vat'] ) : ?>
 			<tr>
 				<th scope="row"><label for="epic_wo_payment_status"><?php esc_html_e( 'Payment status', 'epic-wholesale-orders' ); ?></label></th>
 				<td>
@@ -191,6 +194,7 @@ class Epic_Wholesale_Order_Meta_Box {
 					</select>
 				</td>
 			</tr>
+			<?php endif; ?>
 			<tr>
 				<th scope="row"><label for="epic_wo_cancel_reason"><?php esc_html_e( 'Unapprove reason', 'epic-wholesale-orders' ); ?></label></th>
 				<td>
@@ -253,7 +257,8 @@ class Epic_Wholesale_Order_Meta_Box {
 		$current_status = get_post_status( $post_id );
 		$posted_status  = isset( $_POST['epic_wo_order_status'] ) ? sanitize_key( wp_unslash( $_POST['epic_wo_order_status'] ) ) : $current_status;
 
-		$valid_statuses = array_keys( Epic_Wholesale_Orders_Store::order_statuses() );
+		$by_weight = metadata_exists( 'post', $post_id, '_wholesale_vat' );
+		$valid_statuses = array_keys( Epic_Wholesale_Orders_Store::allowed_order_statuses( $current_status, $by_weight ) );
 		if ( ! in_array( $posted_status, $valid_statuses, true ) ) {
 			$posted_status = $current_status;
 		}
@@ -295,7 +300,7 @@ class Epic_Wholesale_Order_Meta_Box {
 
 		// Status unchanged: respect a direct payment-status edit.
 		$posted_payment = isset( $_POST['epic_wo_payment_status'] ) ? sanitize_key( wp_unslash( $_POST['epic_wo_payment_status'] ) ) : '';
-		if ( in_array( $posted_payment, Epic_Wholesale_Orders_Store::PAYMENT_STATUSES, true ) ) {
+		if ( ! $by_weight && in_array( $posted_payment, Epic_Wholesale_Orders_Store::PAYMENT_STATUSES, true ) ) {
 			update_post_meta( $post_id, Epic_Wholesale_Orders_Store::META_PAYMENT_STATUS, $posted_payment );
 		}
 	}

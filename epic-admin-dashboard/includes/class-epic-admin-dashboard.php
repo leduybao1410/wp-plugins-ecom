@@ -532,65 +532,66 @@ final class Epic_Admin_Dashboard {
 	}
 
 	public static function wholesale_settings( $request ) {
-		if ( ! current_user_can( 'manage_woocommerce' ) || ! class_exists( 'Epic_Wholesale_Orders_Store' ) ) { return self::error( 'forbidden', 'Wholesale settings are unavailable or your account cannot manage them.', class_exists( 'Epic_Wholesale_Orders_Store' ) ? 403 : 503 ); }
-		if ( 'GET' === $request->get_method() ) { return rest_ensure_response( self::wholesale_settings_data( $request ) ); }
-		$body = $request->get_json_params();
-		$current = self::wholesale_settings_data();
-		if ( empty( $body['expected_revision'] ) || ! hash_equals( $current['revision'], (string) $body['expected_revision'] ) ) { return self::error( 'revision_conflict', 'Wholesale settings changed after you opened them. Reload before saving.', 409 ); }
-		$customer_ids = isset( $body['customer_ids'] ) && is_array( $body['customer_ids'] ) ? array_values( array_unique( array_map( 'absint', $body['customer_ids'] ) ) ) : null;
-		$levels = isset( $body['levels'] ) && is_array( $body['levels'] ) ? $body['levels'] : null;
-		$customer_levels = isset( $body['customer_levels'] ) && is_array( $body['customer_levels'] ) ? $body['customer_levels'] : array();
-		$vip_ids = isset( $body['vip_customer_ids'] ) && is_array( $body['vip_customer_ids'] ) ? array_values( array_unique( array_map( 'absint', $body['vip_customer_ids'] ) ) ) : array();
-		if ( null === $customer_ids || count( $customer_ids ) > 1000 || null === $levels || empty( $levels ) || count( $levels ) > 25 ) { return self::error( 'invalid_wholesale_settings', 'Provide up to 1,000 wholesale customers and between 1 and 25 pricing levels.' ); }
-		$clean_levels = array();
-		foreach ( $levels as $key => $level ) {
-			$key = sanitize_key( (string) $key );
-			if ( '' === $key || ! is_array( $level ) || ! isset( $level['name'] ) || ! is_string( $level['name'] ) || ! isset( $level['discount'] ) || ! is_numeric( $level['discount'] ) || (float) $level['discount'] < 0 || (float) $level['discount'] > 100 ) { return self::error( 'invalid_wholesale_level', 'Each pricing level needs a name and a discount between 0 and 100.' ); }
-			$clean_levels[ $key ] = array( 'name' => sanitize_text_field( $level['name'] ), 'discount' => (float) $level['discount'] );
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			return self::error( 'forbidden', 'You cannot manage wholesale prices.', 403 );
 		}
-		$default_level = sanitize_key( (string) ( $body['default_level'] ?? '' ) );
-		if ( ! isset( $clean_levels[ $default_level ] ) ) { return self::error( 'invalid_default_level', 'Choose one of the configured pricing levels as the default.' ); }
-		$customer_ids = array_values( array_filter( $customer_ids ) );
-		foreach ( $customer_ids as $user_id ) {
-			$user = get_user_by( 'id', $user_id );
-			if ( ! $user || user_can( $user, 'manage_options' ) ) { return self::error( 'invalid_wholesale_customer', 'Only existing non-administrator WordPress accounts can be placed on the wholesale list.' ); }
-			$level = sanitize_key( (string) ( $customer_levels[ (string) $user_id ] ?? $default_level ) );
-			if ( ! isset( $clean_levels[ $level ] ) ) { return self::error( 'invalid_customer_level', 'Every wholesale customer must use a configured pricing level.' ); }
+		if ( ! class_exists( 'Epic_Wholesale_Price_List' ) ) {
+			return self::error( 'wholesale_unavailable', 'The wholesale price list is unavailable.', 503 );
 		}
-		$previous = Epic_Wholesale_Orders_Store::get_customers();
-		Epic_Wholesale_Orders_Store::save_levels( $clean_levels, $default_level );
-		Epic_Wholesale_Orders_Store::set_customers( $customer_ids );
-		foreach ( $previous as $user_id ) { if ( ! in_array( (int) $user_id, $customer_ids, true ) ) { delete_user_meta( (int) $user_id, Epic_Wholesale_Orders_Store::USER_META_LEVEL ); } }
-		foreach ( $customer_ids as $user_id ) {
-			Epic_Wholesale_Orders_Store::set_customer_level( $user_id, $customer_levels[ (string) $user_id ] ?? $default_level );
-			Epic_Wholesale_Orders_Store::set_vip( $user_id, in_array( (int) $user_id, $vip_ids, true ) );
-		}
-		self::log( 'wholesale.settings.update', 'wholesale-settings', '', array( 'customer_ids', 'customer_levels', 'vip_customer_ids', 'levels', 'default_level' ), 'success' );
-		return rest_ensure_response( self::wholesale_settings_data() );
-	}
 
-	private static function wholesale_settings_data( $request = null ) {
-		$levels = Epic_Wholesale_Orders_Store::get_levels();
-		$default = Epic_Wholesale_Orders_Store::get_default_level_key();
-		$customers = array();
-		foreach ( Epic_Wholesale_Orders_Store::get_customers() as $user_id ) {
-			$user = get_user_by( 'id', $user_id );
-			if ( ! $user ) { continue; }
-			$customers[] = array( 'id' => (int) $user_id, 'name' => $user->display_name, 'email' => $user->user_email, 'level' => Epic_Wholesale_Orders_Store::get_customer_level( $user_id ), 'vip' => Epic_Wholesale_Orders_Store::is_vip( $user_id ) );
-		}
-		$candidates = array();
-		$search = $request ? sanitize_text_field( (string) $request->get_param( 'search' ) ) : '';
-		if ( strlen( $search ) >= 2 ) {
-			$page = max( 1, absint( $request->get_param( 'page' ) ) );
-			$query = new WP_User_Query( array( 'role__in' => array( 'customer', 'subscriber' ), 'search' => '*' . $search . '*', 'search_columns' => array( 'user_email', 'user_login', 'display_name' ), 'number' => 20, 'paged' => $page, 'orderby' => 'display_name', 'order' => 'ASC', 'fields' => array( 'ID', 'display_name', 'user_email' ) ) );
-			foreach ( $query->get_results() as $user ) {
-				if ( user_can( $user->ID, 'manage_options' ) ) { continue; }
-				$candidates[] = array( 'id' => (int) $user->ID, 'name' => $user->display_name, 'email' => $user->user_email, 'selected' => Epic_Wholesale_Orders_Store::is_customer( $user->ID ) );
+		$search = sanitize_text_field( (string) $request->get_param( 'product_search' ) );
+		if ( 'GET' === $request->get_method() && strlen( $search ) >= 2 ) {
+			$query = new WP_Query( array(
+				'post_type'      => 'product',
+				'post_status'    => 'publish',
+				's'              => $search,
+				'posts_per_page' => 20,
+				'no_found_rows'  => true,
+			) );
+			$products = array();
+			foreach ( $query->posts as $post ) {
+				$product = Epic_Wholesale_Price_List::eligible_product( $post->ID );
+				if ( $product ) {
+					$products[] = array( 'id' => $product->get_id(), 'name' => $product->get_name(), 'sku' => $product->get_sku() );
+				}
 			}
+			return rest_ensure_response( array( 'products' => $products ) );
 		}
-		$data = array( 'customers' => $customers, 'levels' => $levels, 'default_level' => $default, 'available_customers' => $candidates );
-		$data['revision'] = hash( 'sha256', wp_json_encode( $data ) );
-		return $data;
+
+		$email = Epic_Wholesale_Price_List::normalize_email( $request->get_param( 'email' ) );
+		if ( '' === $email ) {
+			return self::error( 'invalid_email', 'Enter a valid customer email.', 400 );
+		}
+		if ( 'PATCH' === $request->get_method() ) {
+			$prices = $request->get_param( 'prices' );
+			if ( ! is_array( $prices ) ) {
+				return self::error( 'invalid_price_list', 'Provide a price list.', 400 );
+			}
+			$prices = Epic_Wholesale_Price_List::save( $email, $prices, $request->get_param( 'expected_revision' ) );
+			if ( is_wp_error( $prices ) ) {
+				return $prices;
+			}
+			self::log( 'wholesale.settings.update', 'wholesale-settings', '', array( 'prices' ), 'success' );
+		} else {
+			$prices = Epic_Wholesale_Price_List::read( $email );
+		}
+
+		$items = array();
+		foreach ( $prices as $id => $price ) {
+			$product = wc_get_product( $id );
+			$items[] = array(
+				'id'           => $id,
+				'name'         => $product ? $product->get_name() : '',
+				'sku'          => $product ? $product->get_sku() : '',
+				'available'    => (bool) Epic_Wholesale_Price_List::eligible_product( $id ),
+				'price_per_kg' => $price,
+			);
+		}
+		return rest_ensure_response( array(
+			'email'    => $email,
+			'items'    => $items,
+			'revision' => Epic_Wholesale_Price_List::revision( $prices ),
+		) );
 	}
 
 	public static function newsletter_campaigns( $request ) {
@@ -2175,7 +2176,12 @@ final class Epic_Admin_Dashboard {
 			if ( 'GET' === $request->get_method() ) {
 				$order['order_status_key'] = self::wholesale_status_key( $order['order_status'] );
 				$order['status_options'] = array( 'pending' => 'Chờ xử lý', 'approved' => 'Đã duyệt', 'done' => 'Hoàn tất', 'unapproved' => 'Không duyệt' );
-				$order['invoice_edit_url'] = $order['has_invoice'] ? admin_url( 'post.php?post=' . $id . '&action=edit' ) : null;
+				if ( null !== ( $order['vat'] ?? null ) ) {
+					$allowed = Epic_Wholesale_Orders_Store::allowed_order_statuses( $order['order_status'], true );
+					$keys = array_map( array( __CLASS__, 'wholesale_status_key' ), array_keys( $allowed ) );
+					$order['status_options'] = array_intersect_key( $order['status_options'], array_flip( $keys ) );
+				}
+				$order['invoice_edit_url'] = admin_url( 'post.php?post=' . $id . '&action=edit' );
 				$order['revision'] = self::wholesale_order_revision( $order );
 				return rest_ensure_response( $order );
 			}
@@ -2186,6 +2192,9 @@ final class Epic_Admin_Dashboard {
 				$status_map = array( 'pending' => Epic_Wholesale_Orders_Store::STATUS_PENDING, 'approved' => Epic_Wholesale_Orders_Store::STATUS_APPROVED, 'done' => Epic_Wholesale_Orders_Store::STATUS_DONE, 'unapproved' => Epic_Wholesale_Orders_Store::STATUS_UNAPPROVED );
 				$status = isset( $body['order_status'] ) ? sanitize_key( $body['order_status'] ) : '';
 				if ( ! isset( $status_map[ $status ] ) ) { return self::error( 'invalid_status', 'Choose a supported wholesale order status.' ); }
+				if ( null !== ( $order['vat'] ?? null ) && ! isset( Epic_Wholesale_Orders_Store::allowed_order_statuses( $order['order_status'], true )[ $status_map[ $status ] ] ) ) {
+					return self::error( 'invalid_transition', 'This wholesale order cannot move to that status.', 409 );
+				}
 				$reason = isset( $body['cancel_reason'] ) ? sanitize_textarea_field( $body['cancel_reason'] ) : '';
 				if ( 'unapproved' === $status && '' === trim( $reason ) ) { return self::error( 'reason_required', 'Provide a reason before unapproving this wholesale order.' ); }
 				if ( 'approved' === $status && ! empty( $order['is_vip'] ) && empty( $order['priced'] ) ) { return self::error( 'vip_order_unpriced', 'Set prices for every VIP order item in the existing wholesale order screen before approving it.', 409 ); }

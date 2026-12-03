@@ -68,7 +68,7 @@ do_action( 'woocommerce_email_header', $email_heading, $email );
 			<tr>
 				<td style="padding:12px;"><?php echo esc_html( $item['name'] ); ?></td>
 				<td style="padding:12px;"><?php echo esc_html( $item['sku'] ); ?></td>
-				<td style="padding:12px;"><?php echo esc_html( $item['quantity'] ); ?></td>
+				<td style="padding:12px;"><?php echo esc_html( $item['quantity'] . ( empty( $item['weight_grams'] ) ? '' : ' kg' ) ); ?></td>
 				<td style="padding:12px; text-align:right;">
 					<?php
 					if ( isset( $item['unit_price'] ) && '' !== $item['unit_price'] && (float) $item['unit_price'] > 0 ) {

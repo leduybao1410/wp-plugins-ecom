@@ -40,9 +40,9 @@ echo esc_html__( 'Danh sách sản phẩm', 'epic-wholesale-orders' ) . ":\n";
 foreach ( $items as $item ) {
 	if ( $show_prices ) {
 		/* translators: 1: quantity, 2: product name, 3: line total */
-		echo esc_html( sprintf( '- %1$d x %2$s = %3$s', $item['quantity'], $item['name'], wp_strip_all_tags( wc_price( $item['line_total'] ) ) ) ) . "\n";
+		echo esc_html( sprintf( '- %1$s x %2$s = %3$s', (string) $item['quantity'] . ( empty( $item['weight_grams'] ) ? '' : ' kg' ), $item['name'], wp_strip_all_tags( wc_price( $item['line_total'] ) ) ) ) . "\n";
 	} else {
-		echo esc_html( sprintf( '- %1$d x %2$s', $item['quantity'], $item['name'] ) ) . "\n";
+		echo esc_html( sprintf( '- %1$s x %2$s', (string) $item['quantity'] . ( empty( $item['weight_grams'] ) ? '' : ' kg' ), $item['name'] ) ) . "\n";
 	}
 }
 

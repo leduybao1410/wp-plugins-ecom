@@ -2,7 +2,7 @@
 /**
  * Plugin Name: EPIC Ops Console
  * Description: Serves the EPIC operations dashboard directly from this WordPress site at /ops, replacing the separate operations host.
- * Version: 0.1.20
+ * Version: 0.1.21
  * Requires at least: 6.5
  * Requires PHP: 7.4
  * Author: EPIC Coffee Roastery

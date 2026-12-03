@@ -433,7 +433,7 @@ class Epic_Wholesale_Orders_Store {
 	 *                                 seller after submission, not at creation.
 	 * @return int Post id, or 0 on failure.
 	 */
-	public static function create_order( $customer_user_id, array $items, $note = '', $customer_name = '', $customer_email = '', $level_key = '', $level_name = '', $level_discount = 0, $is_vip = false ) {
+	public static function create_order( $customer_user_id, array $items, $note = '', $customer_name = '', $customer_email = '', $level_key = '', $level_name = '', $level_discount = 0, $is_vip = false, $by_weight = false ) {
 		$total = 0.0;
 		foreach ( $items as $item ) {
 			$total += (float) $item['line_total'];
@@ -475,6 +475,12 @@ class Epic_Wholesale_Orders_Store {
 		update_post_meta( $post_id, self::META_NOTE, (string) $note );
 		// An unpriced VIP order stores an empty total — the metabox recomputes
 		// and writes it once the seller prices every line item.
+		if ( $by_weight ) {
+			$vat = Epic_Wholesale_Price_List::vat( (int) $total );
+			update_post_meta( $post_id, '_wholesale_subtotal', (int) $total );
+			update_post_meta( $post_id, '_wholesale_vat', $vat );
+			$total += $vat;
+		}
 		update_post_meta( $post_id, self::META_TOTAL, self::items_priced( $items ) ? (string) $total : '' );
 		update_post_meta( $post_id, self::META_IS_VIP, $is_vip ? 'yes' : 'no' );
 		update_post_meta( $post_id, self::META_PAYMENT_STATUS, self::PAYMENT_PENDING );
@@ -494,8 +500,20 @@ class Epic_Wholesale_Orders_Store {
 	 * @param int    $post_id
 	 * @param string $new_status One of self::order_statuses() keys.
 	 */
+	public static function allowed_order_statuses( $current, $by_weight ) {
+		$statuses = self::order_statuses();
+		if ( ! $by_weight ) {
+			return $statuses;
+		}
+		$next = array(
+			self::STATUS_PENDING  => array( self::STATUS_APPROVED, self::STATUS_UNAPPROVED ),
+			self::STATUS_APPROVED => array( self::STATUS_DONE ),
+		);
+		return array_intersect_key( $statuses, array_flip( array_merge( array( $current ), $next[ $current ] ?? array() ) ) );
+	}
+
 	public static function apply_order_status( $post_id, $new_status ) {
-		$valid = array_keys( self::order_statuses() );
+		$valid = array_keys( self::allowed_order_statuses( get_post_status( $post_id ), metadata_exists( 'post', $post_id, '_wholesale_vat' ) ) );
 		if ( ! in_array( $new_status, $valid, true ) ) {
 			return;
 		}
@@ -515,6 +533,9 @@ class Epic_Wholesale_Orders_Store {
 			)
 		);
 
+		if ( metadata_exists( 'post', $post_id, '_wholesale_vat' ) ) {
+			return;
+		}
 		$payment = get_post_meta( $post_id, self::META_PAYMENT_STATUS, true );
 		$payment = in_array( $payment, self::PAYMENT_STATUSES, true ) ? $payment : self::PAYMENT_PENDING;
 
@@ -560,6 +581,8 @@ class Epic_Wholesale_Orders_Store {
 			// ISO 8601 UTC so the storefront can `new Date(...)` it directly.
 			'date_created'   => mysql2date( 'c', $post->post_date_gmt, true ),
 			'order_status'   => $post->post_status,
+			'subtotal'       => metadata_exists( 'post', $post_id, '_wholesale_subtotal' ) ? (int) get_post_meta( $post_id, '_wholesale_subtotal', true ) : null,
+			'vat'            => metadata_exists( 'post', $post_id, '_wholesale_vat' ) ? (int) get_post_meta( $post_id, '_wholesale_vat', true ) : null,
 			'payment_status' => $payment,
 			'customer_user_id' => (int) get_post_meta( $post_id, self::META_CUSTOMER_USER_ID, true ),
 			'customer_name'  => (string) get_post_meta( $post_id, self::META_CUSTOMER_NAME, true ),

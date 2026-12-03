@@ -165,6 +165,9 @@ class Epic_Wholesale_Orders_List_Table extends WP_List_Table {
 			return '<span style="color:#999;">&#8212;</span>';
 		}
 		$qty = array_sum( wp_list_pluck( $item['items'], 'quantity' ) );
+		if ( null !== ( $item['vat'] ?? null ) ) {
+			return esc_html( number_format_i18n( $qty, 1 ) . ' kg' );
+		}
 		/* translators: 1: line count, 2: total quantity */
 		return esc_html( sprintf( _n( '%1$d line, %2$d pcs', '%1$d lines, %2$d pcs', $count, 'epic-wholesale-orders' ), $count, $qty ) );
 	}
@@ -178,6 +181,7 @@ class Epic_Wholesale_Orders_List_Table extends WP_List_Table {
 	}
 
 	protected function column_payment( $item ) {
+		if ( null !== ( $item['vat'] ?? null ) ) { return '—'; }
 		return $this->badge( $item['payment_status'], Epic_Wholesale_Orders_Store::payment_statuses() );
 	}
 

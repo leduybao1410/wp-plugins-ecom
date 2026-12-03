@@ -28,6 +28,7 @@ class Epic_Wholesale_Orders_Settings {
 	const PAGE_SLUG = 'epic-wholesale-orders';
 
 	const OPTION_SECRET    = 'epic_wholesale_orders_shared_secret';
+	const OPTION_IDENTITY_SECRET = 'epic_identity_secret';
 	const OPTION_CUSTOMERS = 'epic_wholesale_orders_customers';
 
 	public static function add_menu() {
@@ -42,8 +43,6 @@ class Epic_Wholesale_Orders_Settings {
 	}
 
 	public static function register_setting() {
-		// Shared secret only — the whitelist and levels are saved via the
-		// admin_post handlers below, not the options.php form.
 		register_setting(
 			'epic_wholesale_orders',
 			self::OPTION_SECRET,
@@ -53,23 +52,16 @@ class Epic_Wholesale_Orders_Settings {
 				'default'           => '',
 			)
 		);
+		register_setting(
+			'epic_wholesale_orders',
+			self::OPTION_IDENTITY_SECRET,
+			array(
+				'type'              => 'string',
+				'sanitize_callback' => array( __CLASS__, 'sanitize_identity_secret' ),
+				'show_in_rest'      => false,
+			)
+		);
 
-		add_action( 'admin_post_epic_wo_save_levels', array( __CLASS__, 'handle_save_levels' ) );
-		add_action( 'admin_post_epic_wo_add_level', array( __CLASS__, 'handle_add_level' ) );
-		add_action( 'admin_post_epic_wo_save_customers', array( __CLASS__, 'handle_save_customers' ) );
-	}
-
-	/**
-	 * WooCommerce's `wc-enhanced-select` script auto-initialises elements with
-	 * the `wc-customer-search` class on every page where it's loaded — we just
-	 * need to load it (and its styles) on our own screen.
-	 */
-	public static function enqueue_admin_assets( $hook ) {
-		if ( 'woocommerce_page_' . self::PAGE_SLUG !== $hook ) {
-			return;
-		}
-		wp_enqueue_style( 'woocommerce_admin_styles' );
-		wp_enqueue_script( 'wc-enhanced-select' );
 	}
 
 	public static function get_shared_secret() {
@@ -85,6 +77,22 @@ class Epic_Wholesale_Orders_Settings {
 	public static function sanitize_shared_secret( $value ) {
 		$value = sanitize_text_field( $value );
 		return '' === $value ? self::get_shared_secret() : $value;
+	}
+
+	public static function sanitize_identity_secret( $value ) {
+		$saved = (string) get_option( self::OPTION_IDENTITY_SECRET, '' );
+		if ( ! current_user_can( 'manage_options' ) || ( defined( 'EPIC_IDENTITY_SECRET' ) && EPIC_IDENTITY_SECRET ) ) {
+			return $saved;
+		}
+		$value = is_string( $value ) ? trim( $value ) : '';
+		if ( '' === $value ) {
+			return $saved;
+		}
+		if ( ! preg_match( '/^[!-~]{32,255}$/D', $value ) ) {
+			add_settings_error( self::OPTION_IDENTITY_SECRET, 'invalid_identity_secret', __( 'Use an identity signing key of 32–255 characters without spaces.', 'epic-wholesale-orders' ) );
+			return $saved;
+		}
+		return $value;
 	}
 
 	// ------------------------------------------------------------------
@@ -243,9 +251,6 @@ class Epic_Wholesale_Orders_Settings {
 		$list_table = new Epic_Wholesale_Orders_List_Table();
 		$list_table->prepare_items();
 
-		$levels     = Epic_Wholesale_Orders_Store::get_levels();
-		$default    = Epic_Wholesale_Orders_Store::get_default_level_key();
-		$customers  = Epic_Wholesale_Orders_Store::get_customers();
 		$email_settings_url = admin_url( 'admin.php?page=wc-settings&tab=email&section=epic_wholesale_order_admin' );
 
 		$notices = array(
@@ -285,176 +290,7 @@ class Epic_Wholesale_Orders_Settings {
 
 			<hr style="margin: 32px 0 24px;" />
 
-			<h2><?php esc_html_e( 'Price levels', 'epic-wholesale-orders' ); ?></h2>
-			<p class="description" style="max-width:720px;">
-				<?php esc_html_e( 'Levels define a percentage discount off each product\'s base wholesale price (the "Wholesale price" set on the product). A customer on Level 2 with a 10% discount pays the base price minus 10%. Prices on the storefront are computed from the customer\'s assigned level.', 'epic-wholesale-orders' ); ?>
-			</p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php wp_nonce_field( 'epic_wo_save_levels' ); ?>
-				<input type="hidden" name="action" value="epic_wo_save_levels" />
-				<table class="widefat striped" style="max-width:720px;">
-					<thead>
-						<tr>
-							<th><?php esc_html_e( 'Name', 'epic-wholesale-orders' ); ?></th>
-							<th style="width:120px;"><?php esc_html_e( 'Discount %', 'epic-wholesale-orders' ); ?></th>
-							<th style="width:110px;"><?php esc_html_e( 'Default', 'epic-wholesale-orders' ); ?></th>
-							<th style="width:80px;"><?php esc_html_e( 'Delete', 'epic-wholesale-orders' ); ?></th>
-						</tr>
-					</thead>
-					<tbody>
-						<?php foreach ( $levels as $key => $level ) : ?>
-							<tr>
-								<td>
-									<input
-										type="text"
-										class="wide"
-										name="levels[<?php echo esc_attr( $key ); ?>][name]"
-										value="<?php echo esc_attr( $level['name'] ); ?>"
-									/>
-								</td>
-								<td>
-									<input
-										type="number"
-										min="0"
-										max="100"
-										step="any"
-										name="levels[<?php echo esc_attr( $key ); ?>][discount]"
-										value="<?php echo esc_attr( $level['discount'] ); ?>"
-									/>
-								</td>
-								<td>
-									<input
-										type="radio"
-										name="levels_default"
-										value="<?php echo esc_attr( $key ); ?>"
-										<?php checked( $default, $key ); ?>
-									/>
-								</td>
-								<td>
-									<input
-										type="checkbox"
-										name="levels[<?php echo esc_attr( $key ); ?>][delete]"
-										value="1"
-									/>
-								</td>
-							</tr>
-						<?php endforeach; ?>
-					</tbody>
-				</table>
-				<p class="description"><?php esc_html_e( 'At least one level must remain. Deleting a level does not delete orders — orders keep the level name they were placed with.', 'epic-wholesale-orders' ); ?></p>
-				<?php submit_button( __( 'Save levels', 'epic-wholesale-orders' ), 'primary', 'save_levels_submit' ); ?>
-			</form>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php wp_nonce_field( 'epic_wo_add_level' ); ?>
-				<input type="hidden" name="action" value="epic_wo_add_level" />
-				<?php submit_button( __( 'Add level', 'epic-wholesale-orders' ), 'secondary', 'add_level_submit', false ); ?>
-			</form>
-
-			<hr style="margin: 32px 0 24px;" />
-
-			<h2><?php esc_html_e( 'Wholesale customers', 'epic-wholesale-orders' ); ?></h2>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<?php wp_nonce_field( 'epic_wo_save_customers' ); ?>
-				<input type="hidden" name="action" value="epic_wo_save_customers" />
-				<table class="form-table" role="presentation">
-					<tr>
-						<th scope="row">
-							<label><?php esc_html_e( 'Customers', 'epic-wholesale-orders' ); ?></label>
-						</th>
-						<td>
-							<select
-								id="epic_wholesale_orders_customers"
-								name="<?php echo esc_attr( self::OPTION_CUSTOMERS ); ?>[]"
-								class="wc-customer-search"
-								multiple="multiple"
-								data-placeholder="<?php esc_attr_e( 'Search for customers to whitelist…', 'epic-wholesale-orders' ); ?>"
-								data-allow_clear="true"
-							>
-								<?php foreach ( $customers as $user_id ) : ?>
-									<?php
-									$user = get_userdata( $user_id );
-									if ( ! $user ) {
-										continue;
-									}
-									?>
-									<option value="<?php echo esc_attr( $user_id ); ?>" selected>
-										<?php echo esc_html( $user->user_email . ' (' . $user->display_name . ')' ); ?>
-									</option>
-								<?php endforeach; ?>
-							</select>
-							<p class="description">
-								<?php esc_html_e( 'Only these users can place wholesale orders, and only they see wholesale prices on the storefront\'s wholesale page. Removing a user blocks new orders but keeps their past orders.', 'epic-wholesale-orders' ); ?>
-							</p>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row">
-							<label><?php esc_html_e( 'Customer levels', 'epic-wholesale-orders' ); ?></label>
-						</th>
-						<td>
-							<?php if ( empty( $customers ) ) : ?>
-								<p class="description"><?php esc_html_e( 'No wholesale customers yet — add some above.', 'epic-wholesale-orders' ); ?></p>
-							<?php else : ?>
-								<table class="widefat striped" style="max-width:720px;">
-									<thead>
-										<tr>
-											<th><?php esc_html_e( 'Customer', 'epic-wholesale-orders' ); ?></th>
-											<th style="width:220px;"><?php esc_html_e( 'Level', 'epic-wholesale-orders' ); ?></th>
-											<th style="width:90px;"><?php esc_html_e( 'VIP', 'epic-wholesale-orders' ); ?></th>
-										</tr>
-									</thead>
-									<tbody>
-										<?php foreach ( $customers as $user_id ) : ?>
-											<?php
-											$user = get_userdata( $user_id );
-											if ( ! $user ) {
-												continue;
-											}
-											?>
-											<tr>
-												<td>
-													<strong><?php echo esc_html( $user->display_name ); ?></strong>
-													<br/>
-													<a href="mailto:<?php echo esc_attr( $user->user_email ); ?>"><?php echo esc_html( $user->user_email ); ?></a>
-												</td>
-												<td>
-													<select name="customer_levels[<?php echo esc_attr( $user_id ); ?>]">
-														<?php foreach ( $levels as $key => $level ) : ?>
-															<option value="<?php echo esc_attr( $key ); ?>" <?php selected( Epic_Wholesale_Orders_Store::get_customer_level( $user_id ), $key ); ?>>
-																<?php echo esc_html( $level['name'] ); ?>
-																<?php if ( $level['discount'] > 0 ) : ?>
-																	(<?php echo esc_html( (float) $level['discount'] ); ?>%)
-																<?php endif; ?>
-															</option>
-														<?php endforeach; ?>
-													</select>
-												</td>
-												<td>
-													<label title="<?php esc_attr_e( 'VIP customers place orders without seeing prices; the seller sets a final price per item on each order afterwards.', 'epic-wholesale-orders' ); ?>">
-														<input
-															type="checkbox"
-															name="customer_vip[<?php echo esc_attr( $user_id ); ?>]"
-															value="yes"
-															<?php checked( Epic_Wholesale_Orders_Store::is_vip( $user_id ) ); ?>
-														/>
-														<?php esc_html_e( 'VIP', 'epic-wholesale-orders' ); ?>
-													</label>
-												</td>
-											</tr>
-										<?php endforeach; ?>
-									</tbody>
-								</table>
-								<p class="description">
-									<?php esc_html_e( 'VIP customers order without seeing prices — the storefront hides all prices for them. The seller sets a final price for every item on each order\'s edit screen, and a VIP order cannot be Approved until every item is priced. The price the seller sets is final (no level discount is applied).', 'epic-wholesale-orders' ); ?>
-								</p>
-							<?php endif; ?>
-						</td>
-					</tr>
-				</table>
-				<?php submit_button( __( 'Save customers', 'epic-wholesale-orders' ), 'primary', 'save_customers_submit' ); ?>
-			</form>
-
-			<hr style="margin: 32px 0 24px;" />
+			<p><?php esc_html_e( 'Manage prices by customer email in EPIC Admin Dashboard → Wholesale → Customer price lists.', 'epic-wholesale-orders' ); ?></p>
 
 			<h2><?php esc_html_e( 'Shared secret', 'epic-wholesale-orders' ); ?></h2>
 			<form method="post" action="options.php">
@@ -484,6 +320,24 @@ class Epic_Wholesale_Orders_Settings {
 							</p>
 						</td>
 					</tr>
+					<?php if ( current_user_can( 'manage_options' ) ) : ?>
+						<tr>
+							<th scope="row">
+								<label for="epic_identity_secret"><?php esc_html_e( 'Identity signing key (EPIC_IDENTITY_SECRET)', 'epic-wholesale-orders' ); ?></label>
+							</th>
+							<td>
+								<?php if ( defined( 'EPIC_IDENTITY_SECRET' ) && EPIC_IDENTITY_SECRET ) : ?>
+									<p><?php esc_html_e( 'The server configuration controls this key.', 'epic-wholesale-orders' ); ?></p>
+								<?php else : ?>
+									<input type="password" id="epic_identity_secret" name="<?php echo esc_attr( self::OPTION_IDENTITY_SECRET ); ?>"
+										class="regular-text code" value="" autocomplete="new-password" maxlength="255"
+										placeholder="<?php echo esc_attr( get_option( self::OPTION_IDENTITY_SECRET ) ? '••••••••••' : '' ); ?>" />
+									<p class="description"><?php esc_html_e( 'Paste the exact EPIC_IDENTITY_SECRET configured on Vibehost. Leave this field blank to keep the saved key.', 'epic-wholesale-orders' ); ?></p>
+									<?php settings_errors( self::OPTION_IDENTITY_SECRET ); ?>
+								<?php endif; ?>
+							</td>
+						</tr>
+					<?php endif; ?>
 				</table>
 				<?php submit_button(); ?>
 			</form>
