@@ -24,6 +24,7 @@ export function mapToWordPress(relativePath: string, method = "GET"): string {
   if (first === "finance" && second === "export") return "finance/export";
   if (first === "support") return segments.join("/");
   if (first === "faqs") return segments.join("/");
+  if (first === "seo" && !third && !fourth && ((second === "state" && verb === "GET") || (second === "controls" && verb === "POST"))) return `seo/${second}`;
   if (first === "events" || first === "registrations") return segments.join("/");
   if (first === "address") return segments.join("/");
   if (first === "shipping") return segments.join("/");

@@ -44,6 +44,7 @@ const cases = [
   ["support/summary", "support/summary"],
   ["support/health", "support/health"],
   ["support/export", "support/export"],
+  ["seo/state", "seo/state"],
 ];
 
 for (const [input, expected] of cases) {
